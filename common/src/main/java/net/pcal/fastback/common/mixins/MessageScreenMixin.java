@@ -35,7 +35,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class MessageScreenMixin {
 
     @Inject(method = "extractBackground", at = @At("TAIL"), remap = false)
-    public void fastback_render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    public void fastback_render(GuiGraphicsExtractor context, CallbackInfo ci) {
         Mod.mod().renderMessageScreen(context);
     }
 }

@@ -19,12 +19,14 @@
 package net.pcal.fastback.fabric;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import me.lucko.fabric.api.permissions.v0.Permissions;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.permissions.PermissionLevel;
+import net.fabricmc.fabric.api.permission.v1.PermissionPredicates;
 import net.pcal.fastback.common.commands.PermissionsFactory;
 import net.pcal.fastback.common.mod.LoaderHelper;
 
@@ -95,7 +97,10 @@ class FabricLoaderHelper implements LoaderHelper {
                                       Function<PermissionsFactory<CommandSourceStack>, LiteralArgumentBuilder<CommandSourceStack>> builder) {
         final int requiredLevel = isForClient ? 0 : 4;
         LiteralArgumentBuilder<CommandSourceStack> backupCommand =
-                builder.apply(permName -> Permissions.require(permName, requiredLevel));
+                builder.apply(permName -> PermissionPredicates.require(
+                        Identifier.fromNamespaceAndPath("fastback", permName.substring("fastback.".length())),
+                        PermissionLevel.byId(requiredLevel)
+                ));
         CommandRegistrationCallback.EVENT.register((dispatcher, regAccess, env) ->
                 dispatcher.register(backupCommand));
     }

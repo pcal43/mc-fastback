@@ -18,8 +18,8 @@
 
 package net.pcal.fastback.common.commands;
 
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -149,7 +149,7 @@ enum SetCommand implements Command {
 
     private static void registerIntegerConfigValue(final GitConfigKey key, final String argName, final LiteralArgumentBuilder<CommandSourceStack> setCommand) {
         final LiteralArgumentBuilder<CommandSourceStack> builder = literal(key.getDisplayName());
-        builder.then(argument(argName, IntegerArgumentType.integer()).
+        builder.then(argument(argName, IntegerArgument.integer()).
                 executes(cc -> setIntegerConfigValue(key, argName, cc)));
         setCommand.then(builder);
     }
@@ -177,7 +177,7 @@ enum SetCommand implements Command {
 
     private static void registerStringConfigValue(final GitConfigKey key, final String argName, final LiteralArgumentBuilder<CommandSourceStack> setCommand) {
         final LiteralArgumentBuilder<CommandSourceStack> builder = literal(key.getDisplayName());
-        builder.then(argument(argName, StringArgumentType.greedyString()).
+        builder.then(argument(argName, StringArgument.greedyString()).
                 executes(cc -> setStringConfigValue(key, argName, cc)));
         setCommand.then(builder);
     }

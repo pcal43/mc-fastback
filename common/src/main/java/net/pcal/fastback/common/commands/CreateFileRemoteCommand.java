@@ -18,7 +18,7 @@
 
 package net.pcal.fastback.common.commands;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import net.minecraft.commands.CommandSourceStack;
@@ -56,7 +56,7 @@ enum CreateFileRemoteCommand implements Command {
                 literal(COMMAND_NAME).
                         requires(subcommandPermission(COMMAND_NAME, pf)).
                         executes(cc -> missingArgument(ARGUMENT, cc)).
-                        then(argument(ARGUMENT, StringArgumentType.greedyString()).
+                        then(argument(ARGUMENT, StringArgument.greedyString()).
                                 executes(CreateFileRemoteCommand::setFileRemote)
                         )
         );

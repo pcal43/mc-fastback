@@ -18,10 +18,12 @@
 package net.pcal.fastback.common.commands;
 
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
+import net.minecraft.commands.suggestions.SuggestionProviders;
+import net.minecraft.server.MinecraftServer;
 import net.pcal.fastback.common.logging.UserLogger;
 import net.pcal.fastback.common.repo.Repo;
 import net.pcal.fastback.common.repo.SnapshotId;
@@ -32,31 +34,32 @@ import java.util.concurrent.CompletableFuture;
 import static net.pcal.fastback.common.commands.Commands.gitOp;
 import static net.pcal.fastback.common.utils.Executor.ExecutionLock.NONE;
 
-abstract class SnapshotNameSuggestions implements SuggestionProvider<CommandSourceStack> {
+abstract class SnapshotNameSuggestions implements ServerOnlyCustomSuggestion {
 
-    static SnapshotNameSuggestions local() {
-        return new SnapshotNameSuggestions() {
+    static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> local() {
+        return SuggestionProviders.serverOnly(new SnapshotNameSuggestions() {
             @Override
             protected Iterator<SnapshotId> getSnapshotIds(Repo repo, UserLogger ulog) throws Exception {
                 return repo.getLocalSnapshots().iterator();
             }
-        };
+        });
     }
 
-    static SnapshotNameSuggestions remote() {
-        return new SnapshotNameSuggestions() {
+    static com.mojang.brigadier.suggestion.SuggestionProvider<CommandSourceStack> remote() {
+        return SuggestionProviders.serverOnly(new SnapshotNameSuggestions() {
             @Override
             protected Iterator<SnapshotId> getSnapshotIds(Repo repo, UserLogger ulog) throws Exception {
                 return repo.getRemoteSnapshots().iterator();
             }
-        };
+        });
     }
 
     @Override
-    public CompletableFuture<Suggestions> getSuggestions(final CommandContext<CommandSourceStack> cc,
-                                                         final SuggestionsBuilder builder) {
+    public CompletableFuture<Suggestions> generate(final MinecraftServer server,
+                                                   final CommandContext<? extends net.minecraft.commands.suggestions.SuggestionContext> cc,
+                                                   final SuggestionsBuilder builder) {
         CompletableFuture<Suggestions> completableFuture = new CompletableFuture<>();
-        try (final UserLogger ulog = UserLogger.ulog(cc)) {
+        try (final UserLogger ulog = UserLogger.ulog((CommandSourceStack) cc.getSource())) {
             gitOp(NONE, ulog, repo -> {
                 final Iterator<SnapshotId> i = getSnapshotIds(repo, ulog);
                 // Note to self: there's no point sorting here because the mc code (Suggestion.java) is

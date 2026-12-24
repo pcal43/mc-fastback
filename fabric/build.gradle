@@ -21,9 +21,6 @@ dependencies {
 	implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
 	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
-	implementation("me.lucko:fabric-permissions-api:${fabric_permissions_version}") { transitive = false }
-	include("me.lucko:fabric-permissions-api:${fabric_permissions_version}") { transitive = false }
-
 	implementation("xyz.nucleoid:server-translations-api:${server_translations_version}")
 	include("xyz.nucleoid:server-translations-api:${server_translations_version}")
 
@@ -40,13 +37,63 @@ dependencies {
 	implementation("org.apache.sshd:sshd-core:${apache_sshd_version}") { transitive = false }
 	include("org.apache.sshd:sshd-core:${apache_sshd_version}") { transitive = false }
 
-	implementation("org.apache.sshd:sshd-common:${apache_sshd_version}") { transitive = false }
+	// Use the upstream jar for compilation only; its FileSystemProvider service
+	// entry triggers Log4j classloader errors when Fabric scans nested jars.
+	compileOnly("org.apache.sshd:sshd-common:${apache_sshd_version}") { transitive = false }
+	// Nest it in the mod, then strip the provider registration below.
 	include("org.apache.sshd:sshd-common:${apache_sshd_version}") { transitive = false }
 
 	implementation("net.i2p.crypto:eddsa:${eddsa_version}") { transitive = false }
 	include("net.i2p.crypto:eddsa:${eddsa_version}") { transitive = false }
 
 	compileOnly project(':common')
+}
+
+// Fabric scans FileSystemProvider service entries in nested jars before Log4j
+// is initialized. Remove SSHD's optional provider registration from Loom's
+// processed include jar to prevent duplicate Log4j classes during that scan.
+def stripSshdProvider = tasks.register("stripSshdCommonFileSystemProvider") {
+	dependsOn(tasks.named("processIncludeJars"))
+	doLast {
+		def includedJar = layout.buildDirectory.file("processIncludeJars/sshd-common-${apache_sshd_version}.jar").get().asFile
+		def patchedJar = new File(includedJar.parentFile, "${includedJar.name}.patched")
+		def servicePath = "META-INF/services/java.nio.file.spi.FileSystemProvider"
+		def zip = new java.util.zip.ZipFile(includedJar)
+		try {
+			def output = new java.util.zip.ZipOutputStream(new FileOutputStream(patchedJar))
+			try {
+				def entries = zip.entries()
+				while (entries.hasMoreElements()) {
+					def entry = entries.nextElement()
+					if (entry.name == servicePath) continue
+					output.putNextEntry(new java.util.zip.ZipEntry(entry.name))
+					zip.getInputStream(entry).withCloseable { it.transferTo(output) }
+					output.closeEntry()
+				}
+			} finally {
+				output.close()
+			}
+		} finally {
+			zip.close()
+		}
+		java.nio.file.Files.move(patchedJar.toPath(), includedJar.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+	}
+}
+
+// Loom dev runs don't load nested include jars from a source-set mod, so add
+// the same patched jar to the runtime classpath to provide SSHD classes there.
+sourceSets.main.runtimeClasspath += files(
+	layout.buildDirectory.file("processIncludeJars/sshd-common-${apache_sshd_version}.jar").get().asFile
+).builtBy(stripSshdProvider)
+
+tasks.named("jar") {
+	dependsOn(stripSshdProvider)
+}
+
+tasks.configureEach {
+	if (name == "runClient" || name == "runServer") {
+		dependsOn(stripSshdProvider)
+	}
 }
 
 processResources {
