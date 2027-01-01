@@ -25,6 +25,7 @@ import net.pcal.fastback.common.logging.UserLogger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Function;
 
 import static net.pcal.fastback.common.config.FastbackConfigKey.IS_NATIVE_GIT_ENABLED;
 import static net.pcal.fastback.common.logging.SystemLogger.syslog;
@@ -36,12 +37,41 @@ import static net.pcal.fastback.common.utils.ProcessUtils.doExec;
 
 public class EnvironmentUtils {
 
+    private static final Object VERSION_LOCK = new Object();
+    private static volatile String cachedGitVersion;
+    private static volatile String cachedGitLfsVersion;
+    private static volatile Function<String[], String> versionRunner = EnvironmentUtils::execForVersion;
+
     public static String getGitVersion() {
-        return execForVersion(new String[]{"git", "--version"});
+        String version = cachedGitVersion;
+        if (version == null) {
+            synchronized (VERSION_LOCK) {
+                version = cachedGitVersion;
+                if (version == null) {
+                    version = versionRunner.apply(new String[]{"git", "--version"});
+                    if (version != null) {
+                        cachedGitVersion = version;
+                    }
+                }
+            }
+        }
+        return version;
     }
 
     public static String getGitLfsVersion() {
-        return execForVersion(new String[]{"git", "lfs", "--version"});
+        String version = cachedGitLfsVersion;
+        if (version == null) {
+            synchronized (VERSION_LOCK) {
+                version = cachedGitLfsVersion;
+                if (version == null) {
+                    version = versionRunner.apply(new String[]{"git", "lfs", "--version"});
+                    if (version != null) {
+                        cachedGitLfsVersion = version;
+                    }
+                }
+            }
+        }
+        return version;
     }
 
     /**
@@ -56,10 +86,10 @@ public class EnvironmentUtils {
      */
     public static boolean isNativeOk(boolean isNativeGitEnabled, UserLogger ulog, boolean verbose) {
         if (isNativeGitEnabled) { // default is true; false is undocumented and deprecated
-            final Component notInstalled = Component.translatable("fastback.values.not-installed");
             final String gitVersion = getGitVersion();
-            final String gitLfsVersion = getGitLfsVersion();
+            final String gitLfsVersion = (verbose || gitVersion != null) ? getGitLfsVersion() : null;
             if (verbose) {
+                final Component notInstalled = Component.translatable("fastback.values.not-installed");
                 ulog.message(localized("fastback.chat.native-info",
                         gitVersion != null ? gitVersion : notInstalled,
                         gitLfsVersion != null ? gitLfsVersion : notInstalled));
@@ -78,6 +108,21 @@ public class EnvironmentUtils {
         return true;
     }
 
+    // ======================================================================
+    // Exposed for unit-testing
+
+    static void setVersionRunnerForTesting(final Function<String[], String> runner) {
+        synchronized (VERSION_LOCK) {
+            versionRunner = runner != null ? runner : EnvironmentUtils::execForVersion;
+            cachedGitVersion = null;
+            cachedGitLfsVersion = null;
+        }
+    }
+
+    static void resetForTesting() {
+        setVersionRunnerForTesting(null);
+    }
+
     private static String execForVersion(String[] cmd) {
         final List<String> stdout = new ArrayList<>();
         final int exit;
@@ -88,6 +133,6 @@ public class EnvironmentUtils {
             syslog().debug("Could not run " + String.join(" ", cmd), e);
             return null;
         }
-        return exit == 0 ? stdout.get(0) : null;
+        return exit == 0 && !stdout.isEmpty() ? stdout.get(0) : null;
     }
 }
